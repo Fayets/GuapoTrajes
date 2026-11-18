@@ -101,3 +101,42 @@ def test_enviar_modista_ok_crea_ingreso(orden_con_modista_marcada):
         assert len(abiertos) == 1
         assert abiertos[0].modista.id == x.modista_id
         assert (abiertos[0].cliente_nombre or "").strip() != ""
+
+
+def test_lista_de_modista_trae_los_datos_para_reimprimir_la_etiqueta(orden_con_modista_marcada):
+    """El botón de la lista de Modista reimprime la etiqueta de envío, no la de la prenda."""
+    from src.services.modista_services import ModistaServices
+
+    x = orden_con_modista_marcada
+    OrdenTrabajoServices().enviar_producto_a_modista_desde_orden(
+        x.orden_id, x.producto_id, x.modista_id, x.usuario_id
+    )
+
+    filas = ModistaServices().get_productos_modista(x.modista_id)
+    fila = next(f for f in filas if f["id"] == x.producto_id)
+    etiqueta = fila["etiqueta_modista"]
+    assert etiqueta["es_orden"] is True
+    assert etiqueta["notas_trabajo"] == "Achicar mangas"
+    assert etiqueta["fecha_retiro"] == "2033-05-10"
+    with db_session:
+        assert etiqueta["cliente_dni"] == x.world.cliente.dni
+
+
+def test_prenda_de_stock_reimprime_etiqueta_de_stock():
+    from src.services.modista_services import ModistaServices
+
+    w = seed_base_world()
+    with db_session:
+        m = Modista(nombre="Modista Stock Etq", direccion="X", telefono="1")
+        flush()
+        mid = m.id
+    svc = ModistaServices()
+    svc.asignar_producto(mid, w.producto_b.id, "Cambiar cierre", usuario_id=w.usuario.id)
+
+    fila = next(f for f in svc.get_productos_modista(mid) if f["id"] == w.producto_b.id)
+    assert fila["etiqueta_modista"] == {
+        "es_orden": False,
+        "notas_trabajo": "Cambiar cierre",
+        "fecha_retiro": None,
+        "cliente_dni": None,
+    }

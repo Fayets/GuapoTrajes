@@ -20,6 +20,11 @@ import { getApiBaseUrl } from "@/lib/api-config"
 import { useAuth } from "@/context/auth-context"
 import type { TallerConfig } from "@/lib/taller-config"
 import { imprimirEtiquetas50x25Lote } from "@/lib/imprimir-etiqueta-50x25"
+import {
+  imprimirStickerModista,
+  itemEtiquetaModistaOrden,
+  itemEtiquetaModistaStock,
+} from "@/lib/enviar-modista-utils"
 import { ordenarProductosParaEtiquetado } from "@/lib/ordenar-productos-etiquetado"
 import { toast } from "sonner"
 import { scheduleUndoableDelete } from "@/lib/undoable-delete"
@@ -48,6 +53,13 @@ type ProductoEnTaller = {
   linea_nombre?: string | null
   talle_nombre?: string | null
   talle_codigo?: string | null
+  /** Solo modista: datos para reimprimir la etiqueta de envío (100×50) */
+  etiqueta_modista?: {
+    es_orden: boolean
+    notas_trabajo: string
+    fecha_retiro: string | null
+    cliente_dni: string | null
+  }
 }
 
 type EstadoColaEtiqueta = "pendiente" | "imprimiendo" | "ok" | "error"
@@ -356,7 +368,47 @@ export function TallerPage({ config }: { config: import("@/lib/taller-config").T
     }
   }
 
+  const esModista = config.productRelationKey === "modista"
+
+  // En Modista la fila reimprime la etiqueta de envío (cliente, retiro y trabajo), no la de la prenda.
+  const handleReimprimirEtiquetaModista = async (p: ProductoEnTaller) => {
+    const fila = filaColaDesdeProducto(p, 0, config.colaKeyPrefix)
+    setColaVisualEtiquetas([{ ...fila, estado: "imprimiendo" }])
+    setImprimiendoEtiquetas(true)
+    try {
+      const datos = p.etiqueta_modista
+      const notas = datos?.notas_trabajo ?? (p.notas || "")
+      const item = datos?.es_orden
+        ? itemEtiquetaModistaOrden({
+            codigoBarra: p.codigo_barra || String(p.id),
+            prendaDescripcion: p.descripcion,
+            notas,
+            clienteNombre: p.cliente_nombre || "",
+            clienteDni: datos.cliente_dni,
+            clienteCelular: p.cliente_celular,
+            fechaRetiro: datos.fecha_retiro,
+          })
+        : itemEtiquetaModistaStock(
+            { id: p.id, descripcion: p.descripcion, codigo_barra: p.codigo_barra },
+            notas
+          )
+      const imp = await imprimirStickerModista([item])
+      setColaVisualEtiquetas([{ ...fila, estado: imp.ok ? "ok" : "error" }])
+      if (imp.ok) {
+        toast.success("Etiqueta de modista enviada a impresión")
+      } else {
+        toast.error(imp.message || "No se pudo imprimir la etiqueta de modista")
+      }
+    } finally {
+      setImprimiendoEtiquetas(false)
+    }
+  }
+
   const handleImprimirEtiquetaUna = async (p: ProductoEnTaller) => {
+    if (esModista) {
+      await handleReimprimirEtiquetaModista(p)
+      return
+    }
     const fila = filaColaDesdeProducto(p, 0, config.colaKeyPrefix)
     setColaVisualEtiquetas([{ ...fila, estado: "imprimiendo" }])
     setImprimiendoEtiquetas(true)
@@ -880,7 +932,11 @@ export function TallerPage({ config }: { config: import("@/lib/taller-config").T
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-ink"
-                            title="Imprimir esta etiqueta (50×25 mm, mismo formato que Productos)"
+                            title={
+                              esModista
+                                ? "Reimprimir la etiqueta de modista (cliente, retiro y trabajo)"
+                                : "Imprimir esta etiqueta (50×25 mm, mismo formato que Productos)"
+                            }
                             disabled={imprimiendoEtiquetas}
                             onClick={() => void handleImprimirEtiquetaUna(p)}
                           >

@@ -1,3 +1,5 @@
+import re
+
 from pony.orm import db_session, flush
 from fastapi import HTTPException
 from pony.orm.core import TransactionIntegrityError
@@ -8,11 +10,59 @@ from typing import List, Optional
 
 from src.fechas_ar import hoy_ar
 from src.orden_etiquetado import ordenar_productos_para_etiquetado
+from src.presupuesto_titular import titular_presupuesto
 from src.revision_devolucion import (
     MENSAJE_CUIDADO_ESPECIAL,
     cuidado_especial_desde_ingresos,
     notas_indican_revision,
 )
+
+# Al enviar desde una orden las notas se guardan como "Retiro: dd/mm/aaaa | <trabajo>".
+_PREFIJO_RETIRO = re.compile(r"^\s*Retiro:\s*(\d{2})/(\d{2})/(\d{4})\s*\|\s*")
+
+
+def _orden_del_envio(pm):
+    """Orden por la que la prenda fue a modista (la reserva marcada, todavía abierta)."""
+    reservas = [
+        pr
+        for pr in list(pm.producto.productos_reservados)
+        if pr.requiere_modista
+        and (pr.orden_trabajo.estado or "").lower() not in ("completada", "cancelada")
+    ]
+    if not reservas:
+        return None
+    nombre = (pm.cliente_nombre or "").strip()
+    del_cliente = [
+        pr
+        for pr in reservas
+        if titular_presupuesto(pr.orden_trabajo.presupuesto).get("cliente_nombre") == nombre
+    ]
+    return max(del_cliente or reservas, key=lambda pr: pr.orden_trabajo.id).orden_trabajo
+
+
+def datos_etiqueta_modista(pm) -> dict:
+    """Lo que necesita la etiqueta de modista para reimprimirse igual que al enviarla."""
+    notas = (pm.notas or "").strip()
+    fecha_retiro = None
+    m = _PREFIJO_RETIRO.match(notas)
+    if m:
+        fecha_retiro = f"{m[3]}-{m[2]}-{m[1]}"
+        notas = notas[m.end():].strip()
+    es_orden = bool((pm.cliente_nombre or "").strip())
+    cliente_dni = None
+    if es_orden:
+        orden = _orden_del_envio(pm)
+        if orden is not None:
+            presupuesto = orden.presupuesto
+            cliente_dni = titular_presupuesto(presupuesto).get("cliente_dni")
+            if fecha_retiro is None and getattr(presupuesto, "fecha_retiro", None):
+                fecha_retiro = presupuesto.fecha_retiro.isoformat()
+    return {
+        "es_orden": es_orden,
+        "notas_trabajo": notas,
+        "fecha_retiro": fecha_retiro,
+        "cliente_dni": cliente_dni,
+    }
 
 
 class ModistaServices:
@@ -221,6 +271,7 @@ class ModistaServices:
             "linea_nombre": producto.linea.nombre if producto.linea else None,
             "talle_nombre": producto.talle.nombre if producto.talle else None,
             "talle_codigo": producto.talle.codigo if producto.talle else None,
+            "etiqueta_modista": datos_etiqueta_modista(pm),
         }
 
     @staticmethod
