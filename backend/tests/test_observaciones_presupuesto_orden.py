@@ -84,8 +84,10 @@ def test_orden_api_incluye_observaciones_presupuesto(orden_con_observaciones_mod
 def test_prendas_a_armar_incluye_observaciones_y_arreglos(orden_con_observaciones_modista):
     x = orden_con_observaciones_modista
     rep = ReportesServices()
-    desde = x.fecha_evento - timedelta(days=1)
-    hasta = x.fecha_evento + timedelta(days=1)
+    # Conjuntos a armar filtra por fecha de retiro (5 días antes del evento en el fixture).
+    retiro = x.fecha_evento - timedelta(days=5)
+    desde = retiro - timedelta(days=1)
+    hasta = retiro + timedelta(days=1)
     filas = rep.obtener_prendas_a_armar(desde, hasta)
     match = [f for f in filas if f["orden_id"] == x.orden_id]
     assert len(match) == 1

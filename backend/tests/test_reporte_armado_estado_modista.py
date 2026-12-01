@@ -120,3 +120,50 @@ def test_volver_al_salon_cierra_el_ingreso_que_habia_quedado_abierto():
         cerrada = ProductoModista[visita_id]
         assert cerrada.fecha_salida is not None
         assert Producto[w.producto_a.id].estado == EstadoProducto.SALON
+
+
+def test_conjuntos_a_armar_filtra_por_fecha_de_retiro():
+    """Retira el 4, evento el 7: entra en la semana del 30 al 6 aunque el evento caiga después."""
+    retiro = date(2035, 12, 4)
+    w = seed_base_world()
+    out = PresupuestosServices().crear_presupuesto(
+        PresupuestoCreate(
+            cliente_id=w.cliente.id,
+            fecha_evento=retiro + timedelta(days=3),
+            fecha_retiro=retiro,
+            fecha_devolucion=retiro + timedelta(days=4),
+            categoria_evento="Recepción",
+            nombre_agasajado="Pío XII",
+            lugar_evento="Lepark",
+            observaciones="",
+            items=[
+                ItemPresupuestoIn(
+                    producto_id=w.producto_a.id,
+                    cantidad=1,
+                    precio_unitario=100.0,
+                    subtotal=100.0,
+                )
+            ],
+        ),
+        fake_current_user(w.usuario.id),
+    )
+    OrdenTrabajoServices().crear_orden_trabajo(
+        presupuesto_id=out["data"]["id"],
+        seña_pagada=50.0,
+        payment_method="EFECTIVO",
+        usuario_id=w.usuario.id,
+        cuenta_destino_id=w.cuenta_destino.id,
+    )
+    servicio = ReportesServices()
+
+    def ids(desde, hasta):
+        return {
+            p["producto_id"]
+            for fila in servicio.obtener_prendas_a_armar(desde, hasta)
+            for p in fila["productos"]
+        }
+
+    semana_del_retiro = (date(2035, 11, 30), date(2035, 12, 6))
+    semana_del_evento = (date(2035, 12, 7), date(2035, 12, 13))
+    assert w.producto_a.id in ids(*semana_del_retiro)
+    assert w.producto_a.id not in ids(*semana_del_evento)

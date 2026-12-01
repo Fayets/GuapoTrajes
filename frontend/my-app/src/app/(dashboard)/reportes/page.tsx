@@ -1,4 +1,5 @@
 "use client";
+import { formatDdMmYyyyDesdeIso } from "@/lib/fecha-calendario";
 import { useMemo, useState, useEffect } from "react";
 import {
   ClipboardList,
@@ -337,7 +338,7 @@ export default function ReportesPage() {
       {
         key: "conjuntos_a_armar",
         title: "Conjuntos a armar",
-        desc: "Listado por fecha",
+        desc: "Listado por fecha de retiro",
         icon: ClipboardList,
       },
       {
@@ -1823,7 +1824,8 @@ export default function ReportesPage() {
   const formatearFechaEtiqueta = (iso: string) => {
     if (!iso) return "—";
     try {
-      return format(new Date(iso), "dd/MM/yyyy", { locale: es });
+      // Fecha sola ("2026-12-07"): new Date la toma en UTC y en Argentina resta un día.
+      return formatDdMmYyyyDesdeIso(iso) || "—";
     } catch {
       return "—";
     }
@@ -2023,12 +2025,10 @@ export default function ReportesPage() {
       const rows: any[] = [];
       noDevolvieron.forEach((orden) => {
         const fechaEventoFormateada = orden.fecha_evento
-          ? format(new Date(orden.fecha_evento), "dd/MM/yyyy", { locale: es })
+          ? formatDdMmYyyyDesdeIso(orden.fecha_evento)
           : "N/A";
         const fechaDevolucionFormateada = orden.fecha_devolucion
-          ? format(new Date(orden.fecha_devolucion), "dd/MM/yyyy", {
-              locale: es,
-            })
+          ? formatDdMmYyyyDesdeIso(orden.fecha_devolucion)
           : "N/A";
 
         if (orden.productos && orden.productos.length > 0) {
@@ -2173,7 +2173,7 @@ export default function ReportesPage() {
         producto.ubicacion_actual,
         producto.cliente_nombre,
         producto.presupuesto_numero,
-        format(new Date(producto.fecha_evento), "dd/MM/yyyy", { locale: es }),
+        formatDdMmYyyyDesdeIso(producto.fecha_evento),
       ]);
 
       await downloadExcelFromAoA(
@@ -4939,14 +4939,10 @@ export default function ReportesPage() {
                 <div className="accordion" id="accordionPrendas">
                   {prendasAArmar.map((orden, index) => {
                     const fechaEventoFormateada = orden.fecha_evento
-                      ? format(new Date(orden.fecha_evento), "dd/MM/yyyy", {
-                          locale: es,
-                        })
+                      ? formatDdMmYyyyDesdeIso(orden.fecha_evento)
                       : "N/A";
                     const fechaRetiroFormateada = orden.fecha_retiro
-                      ? format(new Date(orden.fecha_retiro), "dd/MM/yyyy", {
-                          locale: es,
-                        })
+                      ? formatDdMmYyyyDesdeIso(orden.fecha_retiro)
                       : "N/A";
                     const impresasEnOrden = prendaBloqueadaPorImpresionEnOrden(
                       orden
@@ -5413,14 +5409,10 @@ export default function ReportesPage() {
                 <div className="accordion" id="accordionNoDevolvieron">
                   {noDevolvieronFiltrado.map((orden, index) => {
                     const fechaEventoFormateada = orden.fecha_evento
-                      ? format(new Date(orden.fecha_evento), "dd/MM/yyyy", {
-                          locale: es,
-                        })
+                      ? formatDdMmYyyyDesdeIso(orden.fecha_evento)
                       : "N/A";
                     const fechaDevolucionFormateada = orden.fecha_devolucion
-                      ? format(new Date(orden.fecha_devolucion), "dd/MM/yyyy", {
-                          locale: es,
-                        })
+                      ? formatDdMmYyyyDesdeIso(orden.fecha_devolucion)
                       : "N/A";
 
                     return (
@@ -5804,11 +5796,7 @@ export default function ReportesPage() {
                             {producto.presupuesto_numero}
                           </td>
                           <td className="small">
-                            {format(
-                              new Date(producto.fecha_evento),
-                              "dd/MM/yyyy",
-                              { locale: es }
-                            )}
+                            {formatDdMmYyyyDesdeIso(producto.fecha_evento)}
                           </td>
                         </tr>
                       ))}

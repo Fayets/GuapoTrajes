@@ -515,7 +515,7 @@ def obtener_prendas_a_armar(
 ):
     """
     Obtener reporte de prendas a armar (órdenes de trabajo a entregar).
-    Muestra las órdenes de trabajo con fecha_evento entre las fechas seleccionadas,
+    Muestra las órdenes de trabajo cuya fecha de retiro cae entre las fechas seleccionadas,
     incluyendo los productos/conjuntos que hay que separar para cada cliente.
     Filtra automáticamente por la sucursal del usuario logueado.
     """

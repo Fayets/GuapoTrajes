@@ -1357,11 +1357,11 @@ class ReportesServices:
     ) -> List[Dict]:
         """
         Obtener reporte de prendas a armar (órdenes de trabajo a entregar).
-        Muestra las órdenes de trabajo con fecha_evento entre las fechas seleccionadas,
-        incluyendo los productos/conjuntos que hay que separar.
+        Muestra las órdenes cuya fecha de retiro cae entre las fechas seleccionadas
+        (sin fecha de retiro, la del evento), con los productos/conjuntos a separar.
         
         Args:
-            fecha_desde: Fecha inicial del rango (filtra por fecha_evento de la orden)
+            fecha_desde: Fecha inicial del rango (filtra por fecha de retiro del presupuesto)
             fecha_hasta: Fecha final del rango
             sucursal_id: ID de la sucursal (opcional, si es None busca en todas)
         
@@ -1393,7 +1393,7 @@ class ReportesServices:
             todas_ordenes = list(OrdenTrabajo.select())
             print(f"🔍 DEBUG: Total órdenes en BD: {len(todas_ordenes)}")
 
-            # Filtrar órdenes con fecha_evento en el rango de fechas
+            # Filtrar órdenes con fecha de retiro en el rango de fechas
             ordenes_filtradas = []
             for orden in todas_ordenes:
                 try:
@@ -1401,11 +1401,12 @@ class ReportesServices:
                     if not presupuesto or not self._titular_presupuesto(presupuesto):
                         continue
 
-                    # Filtrar por fecha_evento (fecha de entrega)
-                    if not orden.fecha_evento:
+                    # Se arma lo que se retira en la semana: el evento puede caer después.
+                    fecha_retiro = presupuesto.fecha_retiro or orden.fecha_evento
+                    if not fecha_retiro:
                         continue
-                    
-                    if orden.fecha_evento < fecha_desde or orden.fecha_evento > fecha_hasta:
+
+                    if fecha_retiro < fecha_desde or fecha_retiro > fecha_hasta:
                         continue
 
                     # Filtrar por sucursal (basado en productos del presupuesto)
@@ -1828,7 +1829,7 @@ class ReportesServices:
         y que se necesitan para órdenes de trabajo en el rango de fechas seleccionado.
         
         Args:
-            fecha_desde: Fecha inicial del rango (filtra por fecha_evento de la orden)
+            fecha_desde: Fecha inicial del rango (filtra por fecha de retiro del presupuesto)
             fecha_hasta: Fecha final del rango
             sucursal_id: ID de la sucursal (opcional, si es None busca en todas)
         
@@ -1842,7 +1843,7 @@ class ReportesServices:
             todas_ordenes = list(OrdenTrabajo.select())
             print(f"🔍 DEBUG: Total órdenes en BD: {len(todas_ordenes)}")
 
-            # Filtrar órdenes con fecha_evento en el rango de fechas
+            # Filtrar órdenes con fecha de retiro en el rango de fechas
             ordenes_filtradas = []
             for orden in todas_ordenes:
                 try:
@@ -1850,11 +1851,12 @@ class ReportesServices:
                     if not orden.presupuesto or not orden.presupuesto.cliente:
                         continue
 
-                    # Filtrar por fecha_evento (fecha de entrega)
-                    if not orden.fecha_evento:
+                    # Se arma lo que se retira en la semana: el evento puede caer después.
+                    fecha_retiro = orden.presupuesto.fecha_retiro or orden.fecha_evento
+                    if not fecha_retiro:
                         continue
-                    
-                    if orden.fecha_evento < fecha_desde or orden.fecha_evento > fecha_hasta:
+
+                    if fecha_retiro < fecha_desde or fecha_retiro > fecha_hasta:
                         continue
 
                     # Filtrar por sucursal (basado en productos del presupuesto)
