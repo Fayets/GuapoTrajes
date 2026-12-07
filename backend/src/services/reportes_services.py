@@ -5,7 +5,7 @@ from src.services.caja_services import movimientos_caja_en_rango
 from typing import List, Dict, Optional
 import re
 from src.descripcion_producto import format_descripcion_producto
-from src.fechas_ar import instante_a_fecha_ar, isoformat_ar
+from src.fechas_ar import hoy_ar, instante_a_fecha_ar, isoformat_ar
 from src.presupuesto_observaciones import observaciones_presupuesto_para_mostrar
 from src.models import Presupuesto, OrdenTrabajo, ItemPresupuesto, Producto, Cliente, CajaMovimiento, Venta, TipoMovimiento, EstadoProducto, ProductoReservado, ProductoLavanderia, ProductoModista, DetalleVenta, DetalleVenta
 
@@ -2041,6 +2041,72 @@ class ReportesServices:
             import traceback
             traceback.print_exc()
             raise HTTPException(status_code=500, detail=f"Error al obtener productos críticos para armado: {str(e)}")
+
+    @db_session
+    def obtener_reservas_futuras_producto(
+        self,
+        codigo_barra: str,
+        sucursal_id: Optional[int] = None,
+        desde: Optional[date] = None,
+    ) -> Dict:
+        """
+        Reservas con seña de un producto de hoy en adelante: para saber si se puede
+        vender o prestar sin pisar un alquiler ya comprometido.
+
+        Entra cada orden de trabajo activa que reservó el producto y cuya devolución
+        (sin devolución, el evento) es hoy o después. Ordenadas por fecha de retiro.
+        """
+        desde = desde or hoy_ar()
+        codigo = (codigo_barra or "").strip()
+        producto = Producto.get(codigo_barra=codigo)
+        if not producto:
+            raise HTTPException(status_code=404, detail=f"No hay ningún producto con el código {codigo}")
+        if sucursal_id and producto.sucursal and producto.sucursal.id != sucursal_id:
+            raise HTTPException(status_code=403, detail="El producto no pertenece a tu sucursal")
+
+        reservas = []
+        vistas = set()
+        for pr in list(producto.productos_reservados):
+            orden = pr.orden_trabajo
+            if orden is None or orden.id in vistas:
+                continue
+            if (orden.estado or "").lower() in ("cancelada", "completada"):
+                continue
+            presupuesto = orden.presupuesto
+            if presupuesto is None:
+                continue
+            evento = presupuesto.fecha_evento or orden.fecha_evento
+            retiro = presupuesto.fecha_retiro or evento
+            devolucion = presupuesto.fecha_devolucion or evento
+            if devolucion is None or devolucion < desde:
+                continue
+            vistas.add(orden.id)
+            titular = self._titular_presupuesto(presupuesto) or {}
+            reservas.append({
+                "orden_id": orden.id,
+                "presupuesto_numero": presupuesto.numero,
+                "cliente_nombre": titular.get("cliente_nombre") or "Sin titular",
+                "cliente_celular": titular.get("cliente_celular") or "",
+                "fecha_retiro": retiro.isoformat() if retiro else None,
+                "fecha_evento": evento.isoformat() if evento else None,
+                "fecha_devolucion": devolucion.isoformat(),
+                "estado_reserva": pr.estado,
+                "estado_orden": orden.estado,
+            })
+        reservas.sort(key=lambda r: (r["fecha_retiro"] or "", r["orden_id"]))
+
+        return {
+            "producto": {
+                "id": producto.id,
+                "codigo_barra": producto.codigo_barra,
+                "descripcion": format_descripcion_producto(
+                    producto.descripcion, producto.descripcion_extra
+                ),
+                "estado": producto.estado.value if hasattr(producto.estado, "value") else str(producto.estado),
+            },
+            "desde": desde.isoformat(),
+            "reservas": reservas,
+        }
 
     @db_session
     def obtener_historico_producto(

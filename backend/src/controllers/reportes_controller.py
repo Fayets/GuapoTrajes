@@ -648,6 +648,31 @@ def obtener_productos_criticos_armado(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error inesperado al obtener productos críticos para armado: {str(e)}")
 
+@router.get("/reservas-futuras-producto")
+def obtener_reservas_futuras_producto(
+    codigo_barra: str = Query(..., description="Código de barras del producto"),
+    current_user=Depends(get_current_user),
+):
+    """
+    Reservas con seña de un producto de hoy en adelante (orden, cliente, retiro,
+    evento y devolución). Filtra por la sucursal del usuario logueado.
+    """
+    try:
+        resultado = servicio.obtener_reservas_futuras_producto(
+            codigo_barra=codigo_barra,
+            sucursal_id=current_user.sucursal.id,
+        )
+        return {
+            "message": "Reservas a futuro obtenidas exitosamente",
+            "success": True,
+            "data": resultado,
+        }
+    except HTTPException as e:
+        raise e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error inesperado al obtener reservas a futuro: {str(e)}")
+
+
 @router.get("/historico-producto")
 def obtener_historico_producto(
     codigo_barra: str = Query(..., description="Código de barras del producto"),

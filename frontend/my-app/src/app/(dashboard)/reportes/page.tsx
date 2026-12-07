@@ -12,6 +12,7 @@ import {
   Boxes,
   ListOrdered,
   CircleAlert,
+  CalendarClock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getApiBaseUrl } from "@/lib/api-config";
@@ -79,6 +80,27 @@ interface Contrato {
 }
 
 type EstadoColaEtiqueta = "pendiente" | "imprimiendo" | "ok" | "error";
+
+interface ReservasFuturasProducto {
+  producto: {
+    id: number;
+    codigo_barra: string;
+    descripcion: string;
+    estado: string;
+  };
+  desde: string;
+  reservas: Array<{
+    orden_id: number;
+    presupuesto_numero: string | null;
+    cliente_nombre: string;
+    cliente_celular: string;
+    fecha_retiro: string | null;
+    fecha_evento: string | null;
+    fecha_devolucion: string;
+    estado_reserva: string;
+    estado_orden: string;
+  }>;
+}
 
 interface PrendaAArmarProducto {
   producto_id: number;
@@ -272,6 +294,11 @@ export default function ReportesPage() {
   );
   const [isLoadingCriticosArmado, setIsLoadingCriticosArmado] = useState(false);
 
+  // Estados para el reporte de reservas a futuro de un producto
+  const [codigoReservasFuturas, setCodigoReservasFuturas] = useState("");
+  const [reservasFuturas, setReservasFuturas] = useState<ReservasFuturasProducto | null>(null);
+  const [isLoadingReservasFuturas, setIsLoadingReservasFuturas] = useState(false);
+
   // Estados para el reporte de histórico de producto
   const [codigoBarraHistorico, setCodigoBarraHistorico] = useState("");
   const [fechaHastaHistorico, setFechaHastaHistorico] = useState("");
@@ -328,6 +355,12 @@ export default function ReportesPage() {
         title: "Histórico producto",
         desc: "Trazabilidad por fechas",
         icon: History,
+      },
+      {
+        key: "reservas_futuras_producto",
+        title: "Reservas a futuro",
+        desc: "Quién lo tiene señado de hoy en adelante",
+        icon: CalendarClock,
       },
       {
         key: "saldos_clientes",
@@ -2186,6 +2219,31 @@ export default function ReportesPage() {
     } catch (error: any) {
       console.error("Error al exportar:", error);
       toast.error("Error al exportar: " + error.message);
+    }
+  };
+
+  const obtenerReservasFuturas = async () => {
+    const codigo = codigoReservasFuturas.trim();
+    if (!codigo) {
+      toast.error("Picá o escribí el código de barras del producto");
+      return;
+    }
+    setIsLoadingReservasFuturas(true);
+    try {
+      const response = await fetch(
+        `${API_BASE}/reportes/reservas-futuras-producto?codigo_barra=${encodeURIComponent(codigo)}`,
+        { headers: getAuthHeaders() }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Error ${response.status}`);
+      }
+      setReservasFuturas(data.data);
+    } catch (error: any) {
+      toast.error(error.message || "No se pudieron obtener las reservas");
+      setReservasFuturas(null);
+    } finally {
+      setIsLoadingReservasFuturas(false);
     }
   };
 
@@ -5824,6 +5882,106 @@ export default function ReportesPage() {
       )}
 
       {/* Reporte: Histórico de Producto */}
+      {selectedReporte === "reservas_futuras_producto" && (
+        <div className="card">
+          <div className="card-header bg-surface border-bottom border-line">
+            <h5 className="card-title mb-0">
+              <i className="bi bi-calendar-event me-2"></i>
+              Reservas a futuro
+            </h5>
+            <p className="text-muted small mb-0">
+              Órdenes de trabajo (ya señadas) que tienen reservado el producto de
+              hoy en adelante, ordenadas por fecha de retiro.
+            </p>
+          </div>
+          <div className="card-body">
+            <div className="row mb-4 g-2 align-items-end">
+              <div className="col-md-4">
+                <label className="form-label">Código de Barras</label>
+                <input
+                  type="text"
+                  autoFocus
+                  className="form-control gt-select"
+                  placeholder="Picá o escribí el código"
+                  value={codigoReservasFuturas}
+                  onChange={(e) => setCodigoReservasFuturas(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void obtenerReservasFuturas();
+                  }}
+                />
+              </div>
+              <div className="col-md-4">
+                <button
+                  type="button"
+                  onClick={() => void obtenerReservasFuturas()}
+                  disabled={isLoadingReservasFuturas}
+                  className="btn btn-oxblood"
+                >
+                  {isLoadingReservasFuturas ? "Buscando..." : "Buscar"}
+                </button>
+              </div>
+            </div>
+
+            {reservasFuturas && (
+              <div>
+                <div className="mb-3">
+                  <div className="fw-semibold">
+                    <span className="font-monospace me-2">
+                      {reservasFuturas.producto.codigo_barra}
+                    </span>
+                    {reservasFuturas.producto.descripcion}
+                  </div>
+                  <div className="small text-muted">
+                    Estado hoy: {reservasFuturas.producto.estado} ·{" "}
+                    {reservasFuturas.reservas.length === 0
+                      ? "sin reservas de hoy en adelante"
+                      : `${reservasFuturas.reservas.length} reserva${
+                          reservasFuturas.reservas.length === 1 ? "" : "s"
+                        } de hoy en adelante`}
+                  </div>
+                </div>
+
+                {reservasFuturas.reservas.length === 0 ? (
+                  <div className="alert alert-success mb-0">
+                    No está reservado a futuro: se puede vender o alquilar.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-sm align-middle">
+                      <thead>
+                        <tr>
+                          <th>Orden</th>
+                          <th>Cliente</th>
+                          <th>Retira</th>
+                          <th>Evento</th>
+                          <th>Devuelve</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reservasFuturas.reservas.map((r) => (
+                          <tr key={r.orden_id}>
+                            <td className="fw-semibold">#{r.orden_id}</td>
+                            <td>
+                              {r.cliente_nombre}
+                              {r.cliente_celular && (
+                                <div className="small text-muted">{r.cliente_celular}</div>
+                              )}
+                            </td>
+                            <td>{formatDdMmYyyyDesdeIso(r.fecha_retiro || "") || "—"}</td>
+                            <td>{formatDdMmYyyyDesdeIso(r.fecha_evento || "") || "—"}</td>
+                            <td>{formatDdMmYyyyDesdeIso(r.fecha_devolucion || "") || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {selectedReporte === "trazabilidad_producto" && (
         <div className="card">
           <div className="card-header bg-surface border-bottom border-line">
