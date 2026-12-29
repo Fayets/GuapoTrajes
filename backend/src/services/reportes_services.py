@@ -1617,8 +1617,8 @@ class ReportesServices:
             ordenes_no_devueltas = []
             for orden in todas_ordenes:
                 try:
-                    # Verificar que tenga presupuesto y cliente
-                    if not orden.presupuesto or not orden.presupuesto.cliente:
+                    # El titular puede ser cliente o precliente (firma un tercero).
+                    if not self._titular_presupuesto(orden.presupuesto):
                         continue
 
                     # Excluir órdenes canceladas
@@ -1682,8 +1682,9 @@ class ReportesServices:
             resultado = []
             for orden in ordenes_no_devueltas:
                 try:
-                    cliente = orden.presupuesto.cliente
                     presupuesto = orden.presupuesto
+                    titular = self._titular_presupuesto(presupuesto)
+                    persona = presupuesto.cliente or presupuesto.precliente
 
                     # Obtener productos de la orden (items del presupuesto)
                     productos = []
@@ -1710,13 +1711,15 @@ class ReportesServices:
 
                     orden_info = {
                         "orden_id": orden.id,
+                        "numero_contrato": orden.numero_contrato,
                         "presupuesto_id": presupuesto.id,
                         "presupuesto_numero": presupuesto.numero,
-                        "cliente_id": cliente.id,
-                        "cliente_nombre": f"{cliente.nombre} {cliente.apellido}",
-                        "cliente_dni": cliente.dni or "",
-                        "cliente_celular": cliente.celular or "",
-                        "cliente_direccion": cliente.direccion or "",
+                        "cliente_id": titular["cliente_id"],
+                        "precliente_id": titular["precliente_id"],
+                        "cliente_nombre": f"{persona.nombre} {persona.apellido}",
+                        "cliente_dni": titular["cliente_dni"],
+                        "cliente_celular": titular["cliente_celular"],
+                        "cliente_direccion": titular["cliente_direccion"],
                         "fecha_evento": orden.fecha_evento.isoformat() if orden.fecha_evento else "",
                         "fecha_retiro": presupuesto.fecha_retiro.isoformat() if presupuesto.fecha_retiro else "",
                         "fecha_devolucion": presupuesto.fecha_devolucion.isoformat() if presupuesto.fecha_devolucion else "",
@@ -1847,8 +1850,8 @@ class ReportesServices:
             ordenes_filtradas = []
             for orden in todas_ordenes:
                 try:
-                    # Verificar que tenga presupuesto y cliente
-                    if not orden.presupuesto or not orden.presupuesto.cliente:
+                    # El titular puede ser cliente o precliente (firma un tercero).
+                    if not self._titular_presupuesto(orden.presupuesto):
                         continue
 
                     # Se arma lo que se retira en la semana: el evento puede caer después.
@@ -1913,8 +1916,9 @@ class ReportesServices:
 
             for orden in ordenes_filtradas:
                 try:
-                    cliente = orden.presupuesto.cliente
                     presupuesto = orden.presupuesto
+                    titular = self._titular_presupuesto(presupuesto)
+                    persona = presupuesto.cliente or presupuesto.precliente
 
                     # Obtener productos reservados de la orden
                     productos_reservados = list(ProductoReservado.select(lambda pr: pr.orden_trabajo.id == orden.id))
@@ -2009,10 +2013,11 @@ class ReportesServices:
                                         "presupuesto_id": presupuesto.id,
                                         "presupuesto_numero": f"ID-{orden.id}",
                                         "contrato_id": orden.id,
-                                        "cliente_id": cliente.id,
-                                        "cliente_nombre": f"{cliente.nombre} {cliente.apellido}",
-                                        "cliente_dni": cliente.dni or "",
-                                        "cliente_celular": cliente.celular or "",
+                                        "cliente_id": titular["cliente_id"],
+                                        "precliente_id": titular["precliente_id"],
+                                        "cliente_nombre": f"{persona.nombre} {persona.apellido}",
+                                        "cliente_dni": titular["cliente_dni"],
+                                        "cliente_celular": titular["cliente_celular"],
                                         "fecha_evento": orden.fecha_evento.isoformat() if orden.fecha_evento else "",
                                         "fecha_retiro": presupuesto.fecha_retiro.isoformat() if presupuesto.fecha_retiro else "",
                                         "categoria_evento": presupuesto.categoria_evento or "",

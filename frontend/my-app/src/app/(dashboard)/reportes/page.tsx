@@ -2014,12 +2014,13 @@ export default function ReportesPage() {
       const dniCliente = orden.cliente_dni
         ? String(orden.cliente_dni).toLowerCase().replace(/\s/g, "")
         : "";
-      // Convertir ID de contrato a string
-      const idContrato = String(orden.orden_id || "").toLowerCase();
+      const numeroContrato = String(orden.numero_contrato ?? "");
+      const numeroOrden = String(orden.orden_id || "");
       return (
         nombreCliente.includes(filtro) ||
         dniCliente.includes(filtro) ||
-        idContrato.includes(filtro)
+        numeroContrato.includes(filtro) ||
+        numeroOrden.includes(filtro)
       );
     });
   }, [noDevolvieron, filtroNoDevolvieron]);
@@ -2032,7 +2033,8 @@ export default function ReportesPage() {
 
     try {
       const headers = [
-        "ID Contrato",
+        "N° Contrato",
+        "N° Orden",
         "Cliente",
         "DNI",
         "Celular",
@@ -2067,6 +2069,7 @@ export default function ReportesPage() {
         if (orden.productos && orden.productos.length > 0) {
           orden.productos.forEach((producto: any) => {
             rows.push([
+              orden.numero_contrato ?? "",
               orden.orden_id,
               orden.cliente_nombre,
               orden.cliente_dni || "",
@@ -2092,6 +2095,7 @@ export default function ReportesPage() {
           });
         } else {
           rows.push([
+            orden.numero_contrato ?? "",
             orden.orden_id,
             orden.cliente_nombre,
             orden.cliente_dni || "",
@@ -5395,7 +5399,7 @@ export default function ReportesPage() {
                   <input
                     type="text"
                     className="form-control gt-select"
-                    placeholder="Buscar por DNI del cliente o ID de contrato..."
+                    placeholder="Buscar por cliente, DNI, N° de contrato u orden..."
                     value={filtroNoDevolvieron}
                     onChange={(e) => setFiltroNoDevolvieron(e.target.value)}
                   />
@@ -5495,7 +5499,7 @@ export default function ReportesPage() {
                             <div className="d-flex justify-content-between align-items-center w-100 me-3">
                               <div className="text-start">
                                 <strong>
-                                  ID Contrato: {orden.orden_id}
+                                  Contrato N° {orden.numero_contrato ?? "-"} · Orden #{orden.orden_id}
                                 </strong>
                                 <br />
                                 <small className="text-muted">
